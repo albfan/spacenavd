@@ -93,12 +93,25 @@ enum {
 	REQ_GCFG_REPEAT,		/* get repeat interval:		R[0] interval (msec) R[6] status */
 	REQ_SCFG_SOCKET,		/* set socket path:			Q[0-5] next 24 bytes Q[6] remaining length - R[6] status */
 	REQ_GCFG_SOCKET,		/* get socket path:			R[0-5] next 24 bytes R[6] remaining length or -1 for failure */
+	REQ_SCFG_OPT,			/* set boolean option:		Q[0] option (CFGOPT_*) Q[1] value - R[6] status */
+	REQ_GCFG_OPT,			/* get boolean option:		Q[0] option - R[0] option R[1] value R[6] status */
 	/* TODO ... more */
 	REQ_CFG_SAVE = 0x3ffe,	/* save config file:        R[6] status */
 	REQ_CFG_RESTORE,		/* load config from file:   R[6] status */
 	REQ_CFG_RESET,			/* reset to default config: R[6] status */
 
 	REQ_CHANGE_PROTO	= 0x5500
+};
+
+/* boolean options, for REQ_SCFG_OPT and REQ_GCFG_OPT
+ * XXX keep in sync with SPNAV_CFGOPT_* in spnav.h (libspnav)
+ */
+enum {
+	CFGOPT_DOMINANT_AXIS,	/* only the axis that started moving gets through */
+	CFGOPT_DISABLE_ROT,		/* ignore rotation */
+	CFGOPT_DISABLE_TRANS,	/* ignore translation */
+
+	MAX_CFGOPT
 };
 
 /* XXX keep in sync with SPNAV_DEV_* in spnav.h (libspnav) */
@@ -184,7 +197,9 @@ const char *spnav_reqnames_3000[] = {
 	"SCFG_REPEAT",
 	"GCFG_REPEAT",
 	"SCFG_SOCKET",
-	"GCFG_SOCKET"
+	"GCFG_SOCKET",
+	"SCFG_OPT",
+	"GCFG_OPT"
 };
 
 const int spnav_reqnames_1000_size = sizeof spnav_reqnames_1000 / sizeof *spnav_reqnames_1000;

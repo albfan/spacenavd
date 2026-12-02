@@ -58,6 +58,8 @@ struct cfg {
 	int kbmap_count[MAX_BUTTONS];
 	char *kbmap_str[MAX_BUTTONS];
 	int swapyz;
+	int dominant_axis;		/* only the axis that started moving gets through */
+	int disable_rot, disable_trans;
 	int led, grab_device;
 	char serial_dev[PATH_MAX];
 	int repeat_msec;
@@ -74,5 +76,13 @@ struct cfg {
 void default_cfg(struct cfg *cfg);
 int read_cfg(const char *fname, struct cfg *cfg);
 int write_cfg(const char *fname, struct cfg *cfg);
+
+/* boolean options (CFGOPT_* in proto.h). cfg_get_opt returns 0 or 1, and
+ * cfg_set_opt returns 0 on success. Both return -1 for an unknown option.
+ * Enabling one of disable_rot/disable_trans disables the other, so that
+ * setting them can never leave the device with no motion at all.
+ */
+int cfg_get_opt(const struct cfg *cfg, int opt);
+int cfg_set_opt(struct cfg *cfg, int opt, int val);
 
 #endif	/* CFGFILE_H_ */

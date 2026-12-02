@@ -61,6 +61,21 @@
 #swap-yz = false
 
 
+# Dominant axis mode: let only one axis through at a time, the one with the
+# strongest motion. Use it to pan or rotate without picking up unwanted motion
+# on the other axes. A button can also toggle this mode (see "dominant-axis" in
+# the button actions below), and spnavcfg has a checkbox for it.
+#
+#dominant-axis = false
+
+# Ignore rotation or translation altogether. They can't both be on, and when
+# both are set here, both are ignored. Buttons can toggle these as well (see
+# the button actions below).
+#
+#disable-rotation = false
+#disable-translation = false
+
+
 # Axis remapping (zero-based)
 #
 #axismap0 = 0

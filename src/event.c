@@ -52,13 +52,13 @@ struct dev_event {
 static struct dev_event *add_dev_event(struct device *dev);
 static struct dev_event *get_dev_event(struct device *dev);
 static void handle_button_action(int act, int val);
+static void toggle_opt(int opt);
 static void dispatch_event(struct device *dev, spnav_event *ev);
 static void send_event(spnav_event *ev, struct client *c);
 static unsigned int msec_dif(struct timeval tv1, struct timeval tv2);
 
 static struct dev_event *dev_ev_list = NULL;
 
-static int disable_translation, disable_rotation, dom_axis_mode;
 static int cur_axis_mag[6], cur_dom_axis;
 
 
@@ -229,11 +229,11 @@ void process_input(struct device *dev, struct dev_input *inp)
 		}
 		sign = cfg.invert[axis] ? -1 : 1;
 
-		sens_rot = disable_rotation ? 0 : cfg.sens_rot[axis - 3];
-		sens_trans = disable_translation ? 0 : cfg.sens_trans[axis];
+		sens_rot = cfg.disable_rot ? 0 : cfg.sens_rot[axis - 3];
+		sens_trans = cfg.disable_trans ? 0 : cfg.sens_trans[axis];
 		axis_sens = axis < 3 ? sens_trans : sens_rot;
 
-		if(dom_axis_mode && axis < 6) {
+		if(cfg.dominant_axis && axis < 6) {
 			if(abs_val > cur_axis_mag[cur_dom_axis]) {
 				cur_dom_axis = axis;
 			} else {
@@ -325,20 +325,31 @@ static void handle_button_action(int act, int pressed)
 		broadcast_cfg_event(REQ_GCFG_SENS, *(int*)&cfg.sensitivity);
 		break;
 	case BNACT_DISABLE_ROTATION:
-		disable_rotation = !disable_rotation;
-		if(disable_rotation) {
-			disable_translation = 0;
-		}
+		toggle_opt(CFGOPT_DISABLE_ROT);
 		break;
 	case BNACT_DISABLE_TRANSLATION:
-		disable_translation = !disable_translation;
-		if(disable_translation) {
-			disable_rotation = 0;
-		}
+		toggle_opt(CFGOPT_DISABLE_TRANS);
 		break;
 	case BNACT_DOMINANT_AXIS:
-		dom_axis_mode = !dom_axis_mode;
+		toggle_opt(CFGOPT_DOMINANT_AXIS);
 		break;
+	}
+}
+
+/* Flips a boolean option, like the button actions do. The option lives in the
+ * current configuration, so it is what a client sees and what is saved to the
+ * config file, and clients are told that it changed.
+ */
+static void toggle_opt(int opt)
+{
+	cfg_set_opt(&cfg, opt, !cfg_get_opt(&cfg, opt));
+	broadcast_cfg_opt_event(opt, cfg_get_opt(&cfg, opt));
+
+	/* enabling one of the disable options clears the other */
+	if(opt == CFGOPT_DISABLE_ROT) {
+		broadcast_cfg_opt_event(CFGOPT_DISABLE_TRANS, cfg_get_opt(&cfg, CFGOPT_DISABLE_TRANS));
+	} else if(opt == CFGOPT_DISABLE_TRANS) {
+		broadcast_cfg_opt_event(CFGOPT_DISABLE_ROT, cfg_get_opt(&cfg, CFGOPT_DISABLE_ROT));
 	}
 }
 
@@ -483,6 +494,17 @@ void broadcast_cfg_event(int cfg, int val)
 	ev.type = EVENT_CFG;
 	ev.cfg.cfg = cfg;
 	ev.cfg.data[0] = val;
+	broadcast_event(&ev);
+}
+
+void broadcast_cfg_opt_event(int opt, int val)
+{
+	spnav_event ev = {0};
+
+	ev.type = EVENT_CFG;
+	ev.cfg.cfg = REQ_GCFG_OPT;
+	ev.cfg.data[0] = opt;
+	ev.cfg.data[1] = val;
 	broadcast_event(&ev);
 }
 

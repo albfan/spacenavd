@@ -26,6 +26,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <fcntl.h>
 #include <sys/stat.h>
 #include "cfgfile.h"
+#include "proto.h"
 #include "logger.h"
 #include "spnavd.h"
 #include "kbemu.h"
@@ -42,6 +43,7 @@ enum {
 	CFG_SENS_TRANS, CFG_SENS_TX, CFG_SENS_TY, CFG_SENS_TZ,
 	CFG_SENS_ROT, CFG_SENS_RX, CFG_SENS_RY, CFG_SENS_RZ,
 	CFG_INVROT, CFG_INVTRANS, CFG_SWAPYZ,
+	CFG_DOMINANT, CFG_DISABLE_ROT, CFG_DISABLE_TRANS,
 	CFG_AXISMAP_N, CFG_BNMAP_N, CFG_BNHOLD_N, CFG_BNACT_N, CFG_KBMAP_N,
 	CFG_LED, CFG_GRAB,
 	CFG_SERIAL, CFG_DEVID,
@@ -121,6 +123,47 @@ void default_cfg(struct cfg *cfg)
 		cfg->devname[i] = 0;
 		cfg->devid[i][0] = cfg->devid[i][1] = -1;
 	}
+}
+
+int cfg_get_opt(const struct cfg *cfg, int opt)
+{
+	switch(opt) {
+	case CFGOPT_DOMINANT_AXIS:
+		return cfg->dominant_axis ? 1 : 0;
+	case CFGOPT_DISABLE_ROT:
+		return cfg->disable_rot ? 1 : 0;
+	case CFGOPT_DISABLE_TRANS:
+		return cfg->disable_trans ? 1 : 0;
+	default:
+		break;
+	}
+	return -1;
+}
+
+int cfg_set_opt(struct cfg *cfg, int opt, int val)
+{
+	val = val ? 1 : 0;
+
+	switch(opt) {
+	case CFGOPT_DOMINANT_AXIS:
+		cfg->dominant_axis = val;
+		break;
+	case CFGOPT_DISABLE_ROT:
+		cfg->disable_rot = val;
+		if(val) {
+			cfg->disable_trans = 0;
+		}
+		break;
+	case CFGOPT_DISABLE_TRANS:
+		cfg->disable_trans = val;
+		if(val) {
+			cfg->disable_rot = 0;
+		}
+		break;
+	default:
+		return -1;
+	}
+	return 0;
 }
 
 void unlock_cfgfile(int fd)
@@ -367,6 +410,33 @@ int read_cfg(const char *fname, struct cfg *cfg)
 			lptr->opt = CFG_SWAPYZ;
 			if(isint || isbool) {
 				cfg->swapyz = ival;
+			} else {
+				logmsg(LOG_WARNING, "invalid configuration value for %s, expected a boolean value.\n", key_str);
+				continue;
+			}
+
+		} else if(strcmp(key_str, "dominant-axis") == 0) {
+			lptr->opt = CFG_DOMINANT;
+			if(isint || isbool) {
+				cfg->dominant_axis = ival ? 1 : 0;
+			} else {
+				logmsg(LOG_WARNING, "invalid configuration value for %s, expected a boolean value.\n", key_str);
+				continue;
+			}
+
+		} else if(strcmp(key_str, "disable-rotation") == 0) {
+			lptr->opt = CFG_DISABLE_ROT;
+			if(isint || isbool) {
+				cfg->disable_rot = ival ? 1 : 0;
+			} else {
+				logmsg(LOG_WARNING, "invalid configuration value for %s, expected a boolean value.\n", key_str);
+				continue;
+			}
+
+		} else if(strcmp(key_str, "disable-translation") == 0) {
+			lptr->opt = CFG_DISABLE_TRANS;
+			if(isint || isbool) {
+				cfg->disable_trans = ival ? 1 : 0;
 			} else {
 				logmsg(LOG_WARNING, "invalid configuration value for %s, expected a boolean value.\n", key_str);
 				continue;
@@ -676,6 +746,24 @@ int write_cfg(const char *fname, struct cfg *cfg)
 		add_cfgopt(CFG_SWAPYZ, 0, "swap-yz = true");
 	} else {
 		rm_cfgopt("swap-yz", RMCFG_ALL);
+	}
+
+	if(cfg->dominant_axis) {
+		add_cfgopt(CFG_DOMINANT, 0, "dominant-axis = true");
+	} else {
+		rm_cfgopt("dominant-axis", RMCFG_ALL);
+	}
+
+	if(cfg->disable_rot) {
+		add_cfgopt(CFG_DISABLE_ROT, 0, "disable-rotation = true");
+	} else {
+		rm_cfgopt("disable-rotation", RMCFG_ALL);
+	}
+
+	if(cfg->disable_trans) {
+		add_cfgopt(CFG_DISABLE_TRANS, 0, "disable-translation = true");
+	} else {
+		rm_cfgopt("disable-translation", RMCFG_ALL);
 	}
 
 	for(i=0; i<MAX_AXES; i++) {

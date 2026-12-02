@@ -647,6 +647,25 @@ static int handle_request(struct client *c, struct reqresp *req)
 		spnav_send_str(c->sock, req->type, cfg.sockpath);
 		break;
 
+	case REQ_SCFG_OPT:
+		if(cfg_set_opt(&cfg, req->data[0], req->data[1]) == -1) {
+			logmsg(LOG_WARNING, "client attempted to set invalid option: %d\n", req->data[0]);
+			sendresp(c, req, -1);
+			return 0;
+		}
+		sendresp(c, req, 0);
+		break;
+
+	case REQ_GCFG_OPT:
+		if((res = cfg_get_opt(&cfg, req->data[0])) == -1) {
+			logmsg(LOG_WARNING, "client queried invalid option: %d\n", req->data[0]);
+			sendresp(c, req, -1);
+			return 0;
+		}
+		req->data[1] = res;
+		sendresp(c, req, 0);
+		break;
+
 	case REQ_CFG_SAVE:
 		sendresp(c, req, write_cfg(cfgfile, &cfg));
 		break;

@@ -110,5 +110,9 @@ void emit_button_timeouts(struct device *dev);
 void broadcast_event(spnav_event *ev);
 
 void broadcast_cfg_event(int cfg, int val);
+/* tells the clients that a boolean option (CFGOPT_*) changed: data[0] is the
+ * option, and data[1] its new value
+ */
+void broadcast_cfg_opt_event(int opt, int val);
 
 #endif	/* EVENT_H_ */
