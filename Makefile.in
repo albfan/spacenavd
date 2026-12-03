@@ -4,6 +4,7 @@ obj = $(src:.c=.o)
 dep = $(obj:.o=.d)
 bin = spacenavd
 ctl = spnavd_ctl
+domaxis_test = test/domaxis_test
 
 CC ?= gcc
 CFLAGS = $(cc_cflags) $(dbg) $(opt) -I$(srcdir)/src $(xinc) $(add_cflags)
@@ -22,7 +23,14 @@ tags: $(src) $(hdr)
 
 .PHONY: clean
 clean:
-	rm -f $(obj) $(bin)
+	rm -f $(obj) $(bin) $(domaxis_test)
+
+.PHONY: check
+check: $(domaxis_test)
+	./$(domaxis_test)
+
+$(domaxis_test): $(srcdir)/test/domaxis_test.c src/domaxis.o
+	$(CC) $(CFLAGS) -o $@ $(srcdir)/test/domaxis_test.c src/domaxis.o $(LDFLAGS)
 
 .PHONY: cleandep
 cleandep:

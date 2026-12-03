@@ -25,6 +25,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "proto_unix.h"
 #include "spnavd.h"
 #include "kbemu.h"
+#include "domaxis.h"
 
 #ifdef USE_X11
 #include "proto_x11.h"
@@ -47,19 +48,20 @@ struct dev_event {
 	int pending;
 	struct dev_event *next;
 	struct timeval hold_timeouts[MAX_BUTTONS];
+	struct domaxis dom;		/* dominant axis state, see domaxis.h */
 };
 
 static struct dev_event *add_dev_event(struct device *dev);
 static struct dev_event *get_dev_event(struct device *dev);
 static void handle_button_action(int act, int val);
 static void dispatch_event(struct device *dev, spnav_event *ev);
+static void dispatch_motion(struct dev_event *dev_ev);
 static void send_event(spnav_event *ev, struct client *c);
 static unsigned int msec_dif(struct timeval tv1, struct timeval tv2);
 
 static struct dev_event *dev_ev_list = NULL;
 
 static int disable_translation, disable_rotation, dom_axis_mode;
-static int cur_axis_mag[6], cur_dom_axis;
 
 
 static struct dev_event *add_dev_event(struct device *dev)
@@ -74,6 +76,7 @@ static struct dev_event *add_dev_event(struct device *dev)
 	gettimeofday(&dev_ev->timeval, 0);
 	dev_ev->dev = dev;
 	dev_ev->next = NULL;
+	domaxis_reset(&dev_ev->dom);
 
 	if(dev_ev_list == NULL)
 		return dev_ev_list = dev_ev;
@@ -233,14 +236,6 @@ void process_input(struct device *dev, struct dev_input *inp)
 		sens_trans = disable_translation ? 0 : cfg.sens_trans[axis];
 		axis_sens = axis < 3 ? sens_trans : sens_rot;
 
-		if(dom_axis_mode && axis < 6) {
-			if(abs_val > cur_axis_mag[cur_dom_axis]) {
-				cur_dom_axis = axis;
-			} else {
-				inp->val = 0;
-			}
-			cur_axis_mag[axis] = abs_val;
-		}
 		inp->val = (int)((float)inp->val * cfg.sensitivity * axis_sens);
 
 		dev_ev->event.type = EVENT_MOTION;
@@ -257,7 +252,7 @@ void process_input(struct device *dev, struct dev_input *inp)
 
 		if(dev_ev && dev_ev->pending) {
 			update_motion_period(dev_ev);
-			dispatch_event(dev_ev->dev, &dev_ev->event);
+			dispatch_motion(dev_ev);
 			dev_ev->pending = 0;
 		}
 
@@ -297,7 +292,7 @@ void process_input(struct device *dev, struct dev_input *inp)
 		dev_ev = get_dev_event(dev);
 		if(dev_ev && dev_ev->pending) {
 			update_motion_period(dev_ev);
-			dispatch_event(dev, &dev_ev->event);
+			dispatch_motion(dev_ev);
 			dev_ev->pending = 0;
 		}
 		break;
@@ -363,7 +358,7 @@ void repeat_last_motion_event(struct device *dev)
 		return;
 
 	update_motion_period(dev_ev);
-	dispatch_event(dev, &dev_ev->event);
+	dispatch_motion(dev_ev);
 }
 
 int next_button_timeout(struct device *head, struct timeval *timeout)
@@ -442,6 +437,26 @@ void emit_button_timeouts(struct device *head)
 
 next:	head = head->next;
 	}
+}
+
+/* Sends the accumulated motion event of a device to the clients. In dominant
+ * axis mode only the dominant axis goes out. The filtering is done on a copy:
+ * the device only reports the axes that changed, so the accumulated event has
+ * to keep the values of the axes that are held back for when they're let through.
+ */
+static void dispatch_motion(struct dev_event *dev_ev)
+{
+	struct timeval now;
+	spnav_event ev = dev_ev->event;
+	ev.motion.data = (int*)&ev.motion.x;
+
+	if(dom_axis_mode) {
+		gettimeofday(&now, 0);
+		domaxis_filter(&dev_ev->dom, ev.motion.data, now.tv_sec * 1000 + now.tv_usec / 1000);
+	} else {
+		domaxis_reset(&dev_ev->dom);
+	}
+	dispatch_event(dev_ev->dev, &ev);
 }
 
 static void dispatch_event(struct device *dev, spnav_event *ev)

@@ -4,3 +4,4 @@
 Makefile
 spacenavd
 config.h
+test/domaxis_test
